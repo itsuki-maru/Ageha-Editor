@@ -169,6 +169,45 @@ describe("useMarkdownPreview", () => {
     vi.useRealTimers();
   });
 
+  it("プレビュー・別窓・出力でタスク項目を読み取り専用のチェックボックスとして描画する", async () => {
+    const markdown = [
+      "- 通常項目",
+      "- [ ] 未完了",
+      "  - [x] 子項目",
+      "- [X] 完了",
+      "",
+      "`- [ ] コード例`",
+      "",
+      '<input type="text">',
+      '<input disabled="" type="checkbox" onclick="">',
+    ].join("\n");
+    const { result, unmount } = await mountComposable(() =>
+      useMarkdownPreview(ref(markdown), ref(""), ref(""), ref(true)),
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(200);
+      const outputs = [
+        result.parsedHtml.value,
+        await result.renderMarkdownHtmlForViewer(),
+        await result.renderMarkdownHtmlForExport(),
+      ];
+      for (const html of outputs) {
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const boxes = doc.querySelectorAll<HTMLInputElement>(
+          'li > input[type="checkbox"]:disabled',
+        );
+        expect(Array.from(boxes, (box) => box.checked)).toEqual([false, true, true]);
+        expect(doc.querySelector("li li > input")).toBe(boxes[1]);
+        expect(doc.querySelector("li")?.textContent).toBe("通常項目");
+        expect(doc.querySelector("code")?.textContent).toBe("- [ ] コード例");
+        expect(doc.querySelectorAll("input")).toHaveLength(3);
+      }
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("Markdown レンダリングごとに見出し ID の採番をリセットする", async () => {
     const editorContent = ref("# Title\n\n# Title");
     const { result, unmount } = await mountComposable(() =>

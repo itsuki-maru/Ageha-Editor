@@ -1,4 +1,5 @@
 import rawKatex from "katex/dist/katex.min.css?raw";
+import taskListCss from "@/taskList.css?raw";
 
 interface SlideHtmlOptions {
   title?: string;
@@ -530,6 +531,7 @@ export function createHtml(html: string, style: string, options: HtmlDocumentOpt
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${escapeHtml(title)}</title>
+    <style>${taskListCss}</style>
     <style>${style}</style>
     <style>${rawKatex}</style>
     <style>${MARKDOWN_VIEWER_RESPONSIVE_STYLE}</style>
@@ -586,6 +588,7 @@ export function createSlideHtmlDocument(
       ${extraStyle}
     </style>
     <style>${style}</style>
+    <style>${taskListCss}</style>
     <style>${scopedUserStyle}</style>
     </head>
     <body>${html}
@@ -644,6 +647,10 @@ const SLIDESHOW_STYLE = `
   #slideshow-wrapper {
     transform-origin: center center;
     flex-shrink: 0;
+  }
+
+  #slideshow-wrapper [data-ageha-fragment-hidden] {
+    visibility: hidden;
   }
 
   #slideshow-nav {
@@ -730,19 +737,39 @@ const SLIDESHOW_SCRIPT = `
   wrapper.appendChild(marpit);
 
   var current = 0;
+  var visibleSteps = 0;
+  // 段階表示のタスクを含むページだけ、Marp が項目に付けた表示順を使う。
+  var fragments = slides.map(function (slide) {
+    if (!slide.querySelector('li.task-list-item[data-marpit-fragment]')) return [];
+    return Array.from(slide.querySelectorAll('li[data-marpit-fragment]'));
+  });
 
   function updateCounter() {
     var counter = document.getElementById('slide-counter');
     if (counter) counter.textContent = (current + 1) + ' / ' + slides.length;
   }
 
-  function showSlide(index) {
+  function showSlide(index, steps) {
     if (index < 0 || index >= slides.length) return;
     slides.forEach(function (s, i) {
       s.style.display = i === index ? '' : 'none';
     });
     current = index;
+    visibleSteps = steps;
+    fragments[index].forEach(function (item) {
+      item.toggleAttribute('data-ageha-fragment-hidden', Number(item.dataset.marpitFragment) > steps);
+    });
     updateCounter();
+  }
+
+  function advance() {
+    if (visibleSteps < fragments[current].length) showSlide(current, visibleSteps + 1);
+    else showSlide(current + 1, 0);
+  }
+
+  function back() {
+    if (visibleSteps > 0) showSlide(current, visibleSteps - 1);
+    else if (current > 0) showSlide(current - 1, fragments[current - 1].length);
   }
 
   function updateScale() {
@@ -782,11 +809,11 @@ const SLIDESHOW_SCRIPT = `
         }
         break;
       case 'ArrowRight': case 'ArrowDown': case ' ':
-        e.preventDefault(); showSlide(current + 1); break;
+        e.preventDefault(); advance(); break;
       case 'ArrowLeft': case 'ArrowUp':
-        e.preventDefault(); showSlide(current - 1); break;
-      case 'Home': e.preventDefault(); showSlide(0); break;
-      case 'End': e.preventDefault(); showSlide(slides.length - 1); break;
+        e.preventDefault(); back(); break;
+      case 'Home': e.preventDefault(); showSlide(0, 0); break;
+      case 'End': e.preventDefault(); showSlide(slides.length - 1, fragments[slides.length - 1].length); break;
     }
   });
 
@@ -795,15 +822,15 @@ const SLIDESHOW_SCRIPT = `
 
   var prevBtn = document.getElementById('ss-prev');
   var nextBtn = document.getElementById('ss-next');
-  if (prevBtn) prevBtn.addEventListener('click', function (e) { e.stopPropagation(); showSlide(current - 1); });
-  if (nextBtn) nextBtn.addEventListener('click', function (e) { e.stopPropagation(); showSlide(current + 1); });
+  if (prevBtn) prevBtn.addEventListener('click', function (e) { e.stopPropagation(); back(); });
+  if (nextBtn) nextBtn.addEventListener('click', function (e) { e.stopPropagation(); advance(); });
 
   document.body.addEventListener('click', function (e) {
-    if (e.clientX < window.innerWidth / 2) showSlide(current - 1);
-    else showSlide(current + 1);
+    if (e.clientX < window.innerWidth / 2) back();
+    else advance();
   });
 
-  showSlide(0);
+  showSlide(0, 0);
   updateScale();
 })();
 `;
