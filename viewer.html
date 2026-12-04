@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ageha Editor Preview</title>
+    <style>
+      html, body, #viewer-frame { width: 100%; height: 100%; margin: 0; border: 0; }
+      #viewer-frame { display: block; }
+    </style>
+  </head>
+  <body>
+    <iframe id="viewer-frame" title="Preview" sandbox="allow-same-origin"></iframe>
+    <script type="module" src="/src/viewer.ts"></script>
+  </body>
+</html>

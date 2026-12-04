@@ -24,6 +24,7 @@ export default defineConfig(async () => ({
     rollupOptions: {
       input: {
         editor: fileURLToPath(new URL("./index.html", import.meta.url)),
+        viewer: fileURLToPath(new URL("./viewer.html", import.meta.url)),
         md2html: fileURLToPath(new URL("./md2html.html", import.meta.url)),
       },
     },

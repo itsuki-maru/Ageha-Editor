@@ -479,7 +479,7 @@ Supported writing-assistance buttons include:
 #### Separate Window Viewer (`Ctrl+Alt+W`)
 
 - Displays the current preview in a Tauri `WebviewWindow` without an address bar
-- Saves HTML temporarily to `~/.ageha/viewer_<ms>.html`; automatically deletes it when the window closes
+- Sends the rendered document to each `viewer.html` window through Tauri events when the viewer is ready and after edits, even when the editor's preview pane is hidden
 - `markdown` mode uses standalone HTML with CSS, Mermaid, and KaTeX all inlined
 - `slides` mode shows the same slide HTML used for preview
 
@@ -539,7 +539,7 @@ Supported writing-assistance buttons include:
 | `ageha.env.json` | `~/.ageha/ageha.env.json` | Application settings |
 | `ageha.css` | `~/.ageha/ageha.css` | Custom stylesheet for Markdown |
 | `ageha-slide.css` | `~/.ageha/ageha-slide.css` | Custom stylesheet for Slides |
-| `viewer_<ms>.html` | `~/.ageha/viewer_<ms>.html` | Temporary viewer / slideshow file |
+| `viewer_<ms>.html` | `~/.ageha/viewer_<ms>.html` | Temporary file for slide printing and slideshows |
 | `settings.json` | OS-specific data directory | User preferences persisted by Tauri Store |
 
 ### 8.2 `ageha.env.json`

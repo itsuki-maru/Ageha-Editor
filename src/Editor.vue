@@ -9,6 +9,7 @@ import "katex/dist/katex.min.css";
 import { useAceEditor } from "@/composables/useAceEditor";
 import { useFileOperations } from "@/composables/useFileOperations";
 import { useMarkdownPreview } from "@/composables/useMarkdownPreview";
+import { useLiveViewers } from "@/composables/useLiveViewers";
 import { useExport } from "@/composables/useExport";
 import { useKeyboardShortcuts } from "@/composables/useKeyboardShortcuts";
 import { useScrollSync } from "@/composables/useScrollSync";
@@ -119,17 +120,24 @@ watch(editorContent, (newContent) => {
 });
 
 // ---- マークダウンプレビュー ----
+const viewerActive = ref(false);
 const {
   parsedHtml,
   previewFrameHtml,
   documentMode,
-  slideRender,
+  viewerRender,
   drawMermaid,
   renderMermaidToSvg,
   renderMarkdownHtmlForExport,
-  renderMarkdownHtmlForViewer,
   renderSlidesDocumentForExport,
-} = useMarkdownPreview(editorContent, activeFilePath, slideCustomCss, isPreview);
+} = useMarkdownPreview(editorContent, activeFilePath, slideCustomCss, isPreview, viewerActive);
+const { openViewer } = useLiveViewers(
+  editorContent,
+  viewerActive,
+  viewerRender,
+  () => activeStyle.value.markdownCss,
+  showMessage,
+);
 const previewTitle = computed(() =>
   documentMode.value === "slides" ? t("editor.slidePreview") : t("editor.preview"),
 );
@@ -138,20 +146,15 @@ const isScrollSyncEnabled = computed(
 );
 
 // ---- エクスポート ----
-const { printOut, exportHtml, exportPdf, isExportingPdf, openViewer, openSlideshow } = useExport(
+const { printOut, exportHtml, exportPdf, isExportingPdf, openSlideshow } = useExport(
   editorContent,
   documentMode,
-  parsedHtml,
-  previewFrameHtml,
-  slideRender,
   () => activeStyle.value.markdownCss,
-  () => activeStyle.value.slideCss,
   renderMermaidToSvg,
   renderMarkdownHtmlForExport,
-  renderMarkdownHtmlForViewer,
+  renderSlidesDocumentForExport,
   saveHtmlFile,
   showMessage,
-  renderSlidesDocumentForExport,
 );
 
 // ---- スクロール同期 ----

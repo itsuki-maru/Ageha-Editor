@@ -1,9 +1,10 @@
-import { nextTick, ref, watch, type Ref } from "vue";
+import { computed, ref, watch, type Ref } from "vue";
 import mermaid from "mermaid";
 import type { DocumentMode, SlideRenderResult } from "@/interface";
 import { detectDocumentMode } from "@/utils/documentMode";
 import { createSlideHtmlDocument } from "@/utils/htmlTemplate";
 import { renderSlides } from "@/utils/slideRenderer";
+import type { ViewerRender } from "@/utils/viewerEvents";
 import {
   renderMarkdownHtml,
   renderMermaidToSvg,
@@ -16,67 +17,64 @@ export function useMarkdownPreview(
   activeFilePath: Ref<string>,
   slideCustomCss: Ref<string>,
   isPreview: Ref<boolean | null>,
+  viewerActive: Ref<boolean> = ref(false),
 ) {
   const parsedHtml = ref("");
-  const previewFrameHtml = ref("");
   const documentMode = ref<DocumentMode>("markdown");
   const slideRender = ref<SlideRenderResult | null>(null);
+  const previewFrameHtml = computed(() => {
+    const slides = slideRender.value;
+    return slides
+      ? createSlideHtmlDocument(slides.html, slides.css, {
+          title: "Ageha Editor Slides Preview",
+          userStyle: slideCustomCss.value,
+        })
+      : "";
+  });
+  const needsRender = computed(() => isPreview.value === true || viewerActive.value);
+  const documentKey = computed(() => activeFilePath.value.replace(/^\*+/, ""));
+  const renderedDocumentKey = ref<string | null>(null);
+  const viewerRender = computed<ViewerRender | null>(() => {
+    if (!viewerActive.value || renderedDocumentKey.value === null) return null;
+    const mode = documentMode.value;
+    return {
+      mode,
+      html: mode === "slides" ? previewFrameHtml.value : parsedHtml.value,
+      documentKey: renderedDocumentKey.value,
+    };
+  });
 
   let renderSequence = 0;
-  let markdownDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let slideDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-
   watch(
-    [editorContent, activeFilePath, isPreview],
-    ([md, filePath, previewVisible]) => {
-      if (markdownDebounceTimer !== null) {
-        clearTimeout(markdownDebounceTimer);
-        markdownDebounceTimer = null;
-      }
-      if (slideDebounceTimer !== null) {
-        clearTimeout(slideDebounceTimer);
-        slideDebounceTimer = null;
-      }
-
-      // frontmatter の変更もあり得るため、本文が変わるたびにモードを再判定する。
+    [editorContent, documentKey, needsRender],
+    ([md, filePath, visible], _, onCleanup) => {
+      renderedDocumentKey.value = null;
       const nextMode = detectDocumentMode(md);
       documentMode.value = nextMode;
+      if (!visible) return;
 
-      if (previewVisible !== true) {
-        // プレビュー非表示時は重いレンダリングを止め、表示復帰時に最新内容で再生成する。
+      const sequence = renderSequence;
+      const isSlide = nextMode === "slides";
+      const render = isSlide ? renderSlideContent : renderMarkdownContent;
+      const timer = setTimeout(() => render(md, filePath, sequence), isSlide ? 300 : 200);
+      onCleanup(() => {
+        // 次の描画が始まる前の待機中も、以前の非同期処理の結果を公開しない。
         renderSequence++;
-        return;
-      }
-
-      if (nextMode === "slides") {
-        // Marp レンダリングは重いため、連続入力中は実行を遅延させる。
-        slideDebounceTimer = setTimeout(() => {
-          slideDebounceTimer = null;
-          renderSlideContent(md, filePath);
-        }, 300);
-        return;
-      }
-
-      markdownDebounceTimer = setTimeout(() => {
-        markdownDebounceTimer = null;
-        renderMarkdownContent(md, filePath);
-      }, 200);
+        clearTimeout(timer);
+      });
     },
-    { flush: "post", immediate: true },
+    { flush: "sync", immediate: true },
   );
 
-  // スタイル変更時は描画済みのスライド本文を保持し、フレームだけを再構築する。
+  // 別窓だけで編集中に内蔵プレビューを再表示した場合も、DOM の生成後に図を描く。
   watch(
-    slideCustomCss,
-    () => {
-      const rendered = slideRender.value;
-      if (documentMode.value === "slides" && rendered) {
-        previewFrameHtml.value = createSlideHtmlDocument(rendered.html, rendered.css, {
-          userStyle: slideCustomCss.value,
-        });
+    [parsedHtml, isPreview],
+    ([html, visible]) => {
+      if (visible && (html.includes('class="mermaid"') || html.includes("class='mermaid'"))) {
+        void drawMermaid();
       }
     },
-    { flush: "sync" },
+    { flush: "post" },
   );
 
   function renderSlidesDocumentForExport(): Promise<string> {
@@ -84,23 +82,17 @@ export function useMarkdownPreview(
     return renderSlidesDocument(editorContent.value, activeFilePath.value, slideCustomCss.value);
   }
 
-  async function renderMarkdownContent(md: string, filePath: string) {
-    const currentSequence = ++renderSequence;
+  async function renderMarkdownContent(md: string, filePath: string, sequence: number) {
     const startedAt = performance.now();
     const html = await renderMarkdownHtml(md, filePath, { embedLocalImages: false });
 
-    if (currentSequence !== renderSequence) {
+    if (sequence !== renderSequence) {
       return;
     }
 
     parsedHtml.value = html;
-    previewFrameHtml.value = "";
     slideRender.value = null;
-
-    if (html.includes('class="mermaid"') || html.includes("class='mermaid'")) {
-      await nextTick();
-      await drawMermaid();
-    }
+    renderedDocumentKey.value = filePath;
 
     console.debug(`Markdown preview rendered in ${Math.round(performance.now() - startedAt)}ms`);
   }
@@ -111,21 +103,15 @@ export function useMarkdownPreview(
     });
   }
 
-  async function renderMarkdownHtmlForViewer(): Promise<string> {
-    return renderMarkdownHtml(editorContent.value, activeFilePath.value, {
-      embedLocalImages: false,
-    });
-  }
-
-  async function renderSlideContent(md: string, filePath: string) {
-    const currentSequence = ++renderSequence;
+  async function renderSlideContent(md: string, filePath: string, sequence: number) {
     const startedAt = performance.now();
     try {
       // スライドは Marp で HTML/CSS を生成し、さらに Mermaid を SVG 化してから iframe へ渡す。
       const renderedSlides = await renderSlides(md, filePath);
+      if (sequence !== renderSequence) return;
       const mermaidHtml = await renderSlideMermaidToSvg(renderedSlides.html);
 
-      if (currentSequence !== renderSequence) {
+      if (sequence !== renderSequence) {
         // もっと新しい描画要求が来ていれば古い結果で上書きしない。
         return;
       }
@@ -134,19 +120,15 @@ export function useMarkdownPreview(
         ...renderedSlides,
         html: mermaidHtml,
       };
-      previewFrameHtml.value = createSlideHtmlDocument(mermaidHtml, renderedSlides.css, {
-        title: "Ageha Editor Slides Preview",
-        userStyle: slideCustomCss.value,
-      });
       parsedHtml.value = "";
+      renderedDocumentKey.value = filePath;
       console.debug(`Slide preview rendered in ${Math.round(performance.now() - startedAt)}ms`);
     } catch (error) {
-      console.error("Slide render failed:", error);
-
-      if (currentSequence !== renderSequence) {
+      if (sequence !== renderSequence) {
         // エラー時も同様に、古い描画要求の結果は捨てる。
         return;
       }
+      console.error("Slide render failed:", error);
 
       // 画面が真っ白にならないよう、最低限のエラー表示用スライドを返す。
       const fallbackHtml = `<section class="slide-render-error"><h2>Slide Preview Error</h2><p>スライドの描画に失敗しました。</p></section>`;
@@ -156,11 +138,8 @@ export function useMarkdownPreview(
         css: "body{margin:0;background:#0f172a;color:#fff;font-family:sans-serif;} section{padding:40px;}",
         metadata: { slideCount: 0 },
       };
-      previewFrameHtml.value = createSlideHtmlDocument(fallbackHtml, slideRender.value.css, {
-        title: "Ageha Editor Slides Preview",
-        userStyle: slideCustomCss.value,
-      });
       parsedHtml.value = "";
+      renderedDocumentKey.value = filePath;
     }
   }
 
@@ -180,12 +159,12 @@ export function useMarkdownPreview(
   return {
     parsedHtml,
     previewFrameHtml,
+    viewerRender,
     documentMode,
     slideRender,
     drawMermaid,
     renderMermaidToSvg,
     renderMarkdownHtmlForExport,
-    renderMarkdownHtmlForViewer,
     renderSlidesDocumentForExport,
   };
 }

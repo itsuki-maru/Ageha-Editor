@@ -66,7 +66,7 @@ Supported file types: `.md` `.txt`
 
 - **Print / PDF output**: use the browser print dialog to produce PDF output
 - **HTML export**: export a single-file HTML document with CSS, images, and fonts inlined
-- **Separate viewer window**: open the preview in an independent window
+- **Separate viewer window**: follow edits in an independent window, even when the editor's preview pane is hidden
 
 ### Extended Markdown Syntax
 
@@ -321,8 +321,7 @@ MIT
 
 Choose Standard, Simple, Dark, or Paper from the toolbar's Style menu.
 Each pack styles both Markdown and slides. The choice is remembered across restarts
-and applies to HTML export, printing, and newly opened viewers and slideshows.
-Reopen existing viewer windows to apply a changed style.
+and updates open viewer windows immediately. HTML export, printing, and newly opened slideshows also use the selected style.
 
 Standard preserves your existing custom CSS. Other packs use bundled styles without
 modifying your CSS files. The choice is an application preference and does not modify Markdown source.
