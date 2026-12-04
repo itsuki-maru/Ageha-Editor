@@ -104,17 +104,26 @@ export async function renderMarkdownHtml(
   }
 }
 
+async function renderDiagram(id: string, source: string): Promise<string> {
+  // 入力途中の構文エラーでも Mermaid の作業用 SVG をエディタに残さない。
+  const scratch = document.createElement("div");
+  scratch.style.cssText = "position: absolute; inset: 0 0 auto; visibility: hidden;";
+  document.body.appendChild(scratch);
+  try {
+    const { svg } = await mermaid.render(id, source, scratch);
+    return svg;
+  } finally {
+    scratch.remove();
+  }
+}
+
 // 通常 Markdown 用: marked が出力する `.mermaid` ブロックを SVG へ差し替える。
 export async function renderMermaidToSvg(html: string): Promise<string> {
   const container = document.createElement("div");
   container.innerHTML = html;
   let index = 0;
-
-  const blocks = container.querySelectorAll<HTMLElement>(".mermaid");
-  for (const block of Array.from(blocks)) {
-    const code = block.textContent ?? "";
-    const { svg } = await mermaid.render(`print-graph-${index++}`, code);
-    block.outerHTML = svg;
+  for (const block of container.querySelectorAll<HTMLElement>(".mermaid")) {
+    block.outerHTML = await renderDiagram(`print-graph-${index++}`, block.textContent ?? "");
   }
 
   return container.innerHTML;
@@ -129,7 +138,7 @@ export async function renderSlideMermaidToSvg(html: string): Promise<string> {
   const blocks = container.querySelectorAll<HTMLElement>("code.language-mermaid");
   for (const codeBlock of Array.from(blocks)) {
     const code = codeBlock.textContent ?? "";
-    const { svg } = await mermaid.render(`slide-graph-${index++}`, code);
+    const svg = await renderDiagram(`slide-graph-${index++}`, code);
     const pre = codeBlock.closest("pre");
     if (pre) {
       pre.outerHTML = `<div class="mermaid-slide">${svg}</div>`;

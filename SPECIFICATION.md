@@ -523,7 +523,7 @@ Marked.js に以下のカスタムトークンを拡張登録している。
 #### 別ウィンドウ表示 (`Ctrl+Alt+W`)
 
 - 現在のプレビュー内容を Tauri の WebviewWindow（アドレスバーなし）で表示
-- HTML を `~/.ageha/viewer_<ms>.html` に一時保存して開き、ウィンドウを閉じると自動削除
+- 閲覧ページ `viewer.html` の準備完了時と編集時に、描画結果を Tauri イベントで各閲覧ウィンドウへ配信する。エディタ内のプレビューを閉じても更新される。
 - `markdown` モードでは CSS・Mermaid・KaTeX をすべてインライン化したスタンドアロン HTML を使用
 - `slides` モードでは preview と同一のスライド用 HTML をそのまま表示
 
@@ -573,7 +573,7 @@ Marked.js に以下のカスタムトークンを拡張登録している。
 | `ageha.env.json`   | `~/.ageha/ageha.env.json`   | アプリケーション設定                                                  |
 | `ageha.css`        | `~/.ageha/ageha.css`        | Markdown 用カスタムスタイルシート                                     |
 | `ageha-slide.css`  | `~/.ageha/ageha-slide.css`  | Slides 用カスタムスタイルシート                                       |
-| `viewer_<ms>.html` | `~/.ageha/viewer_<ms>.html` | ビューア/スライドショー用一時ファイル（ウィンドウを閉じると自動削除） |
+| `viewer_<ms>.html` | `~/.ageha/viewer_<ms>.html` | スライド印刷・スライドショー用一時ファイル（ウィンドウを閉じると自動削除） |
 | `settings.json`    | OS 固有のデータディレクトリ | ユーザー設定 (Tauri Store)                                            |
 
 ### 8.2 ageha.env.json

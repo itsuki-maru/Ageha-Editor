@@ -62,7 +62,7 @@ describe("useMarkdownPreview", () => {
   it("updates slide CSS immediately without rendering the source again", async () => {
     const css = ref("section { color: red; }");
     const { result, unmount } = await mountComposable(() =>
-      useMarkdownPreview(ref("---\nmarp: true\n---\n# Title"), ref(""), css, ref(true)),
+      useMarkdownPreview(ref("---\nmarp: true\n---\n# Title"), ref(""), css, ref(false), ref(true)),
     );
     try {
       await vi.advanceTimersByTimeAsync(300);
@@ -70,7 +70,82 @@ describe("useMarkdownPreview", () => {
       css.value = "section { color: blue; }";
       expect(result.previewFrameHtml.value).toContain("color: blue");
       expect(result.previewFrameHtml.value).not.toContain("color: red");
+      expect(result.viewerRender.value?.html).toBe(result.previewFrameHtml.value);
       expect(mocks.renderSlides).toHaveBeenCalledTimes(count);
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("別窓だけを開いても未保存の本文・空の本文・切り替えたファイルを順に公開する", async () => {
+    const markdown = ref("# Old");
+    const file = ref("C:/docs/one.md");
+    const internal = ref(true);
+    const viewer = ref(false);
+    const { result, unmount } = await mountComposable(() =>
+      useMarkdownPreview(markdown, file, ref(""), internal, viewer),
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(200);
+      internal.value = false;
+      markdown.value = "# New";
+      file.value = "*C:/docs/one.md";
+      viewer.value = true;
+      expect(result.viewerRender.value).toBeNull();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(result.viewerRender.value).toEqual({
+        mode: "markdown",
+        html: expect.stringContaining(">New</h1>"),
+        documentKey: "C:/docs/one.md",
+      });
+
+      markdown.value = "";
+      expect(result.viewerRender.value).toBeNull();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(result.viewerRender.value?.html).toBe("");
+
+      file.value = "C:/docs/two.md";
+      markdown.value = "# Next";
+      await vi.advanceTimersByTimeAsync(200);
+      expect(result.viewerRender.value).toEqual({
+        mode: "markdown",
+        html: expect.stringContaining(">Next</h1>"),
+        documentKey: "C:/docs/two.md",
+      });
+
+      markdown.value = setDocumentMode(markdown.value, "slides");
+      viewer.value = false;
+      await vi.advanceTimersByTimeAsync(300);
+      expect(mocks.renderSlides).not.toHaveBeenCalled();
+      expect(result.viewerRender.value).toBeNull();
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("モード切替後のデバウンス待ちに古い図が完成しても別窓に公開しない", async () => {
+    let finishDiagram!: (result: { svg: string }) => void;
+    mocks.mermaidRender.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishDiagram = resolve;
+      }),
+    );
+    const markdown = ref("---\nmarp: true\n---\n# Slide");
+    const { result, unmount } = await mountComposable(() =>
+      useMarkdownPreview(markdown, ref(""), ref(""), ref(false), ref(true)),
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(300);
+      expect(mocks.mermaidRender).toHaveBeenCalledOnce();
+      markdown.value = "# Latest";
+      finishDiagram({ svg: "<svg>old diagram</svg>" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(result.slideRender.value).toBeNull();
+      expect(result.viewerRender.value).toBeNull();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(result.viewerRender.value?.html).toContain(">Latest</h1>");
     } finally {
       unmount();
       vi.useRealTimers();
@@ -117,7 +192,7 @@ describe("useMarkdownPreview", () => {
       "---\nmarp: true\ntitle: Metadata title\ntheme: custom\n---\n# Body\n\n---\n\nText";
     const markdown = ref(source);
     const { result, unmount } = await mountComposable(() =>
-      useMarkdownPreview(markdown, ref(""), ref(""), ref(true)),
+      useMarkdownPreview(markdown, ref(""), ref(""), ref(true), ref(true)),
     );
     try {
       for (let i = 0; i < 2; i++) {
@@ -131,7 +206,7 @@ describe("useMarkdownPreview", () => {
         expect(result.documentMode.value).toBe("markdown");
         const outputs = [
           result.parsedHtml.value,
-          await result.renderMarkdownHtmlForViewer(),
+          result.viewerRender.value!.html,
           await result.renderMarkdownHtmlForExport(),
         ];
         for (const html of outputs) {
@@ -182,13 +257,13 @@ describe("useMarkdownPreview", () => {
       '<input disabled="" type="checkbox" onclick="">',
     ].join("\n");
     const { result, unmount } = await mountComposable(() =>
-      useMarkdownPreview(ref(markdown), ref(""), ref(""), ref(true)),
+      useMarkdownPreview(ref(markdown), ref(""), ref(""), ref(true), ref(true)),
     );
     try {
       await vi.advanceTimersByTimeAsync(200);
       const outputs = [
         result.parsedHtml.value,
-        await result.renderMarkdownHtmlForViewer(),
+        result.viewerRender.value!.html,
         await result.renderMarkdownHtmlForExport(),
       ];
       for (const html of outputs) {
@@ -257,7 +332,11 @@ describe("useMarkdownPreview", () => {
 
     expect(result.documentMode.value).toBe("slides");
     expect(mocks.renderSlides).toHaveBeenCalledWith(markdown.value, "C:/docs/slide.md");
-    expect(mocks.mermaidRender).toHaveBeenCalledWith("slide-graph-0", "graph TD;A-->B;");
+    expect(mocks.mermaidRender).toHaveBeenCalledWith(
+      "slide-graph-0",
+      "graph TD;A-->B;",
+      expect.any(HTMLElement),
+    );
     expect(result.slideRender.value?.html).toContain(
       '<div class="mermaid-slide"><svg>graph</svg></div>',
     );
@@ -276,7 +355,16 @@ describe("useMarkdownPreview", () => {
     const html = await result.renderMermaidToSvg('<pre class="mermaid">graph TD;A-->B;</pre>');
 
     expect(html).toBe("<svg>graph</svg>");
-    expect(mocks.mermaidRender).toHaveBeenCalledWith("print-graph-0", "graph TD;A-->B;");
+    expect(mocks.mermaidRender).toHaveBeenCalledWith(
+      "print-graph-0",
+      "graph TD;A-->B;",
+      expect.any(HTMLElement),
+    );
+    mocks.mermaidRender.mockRejectedValueOnce(new Error("incomplete diagram"));
+    await expect(result.renderMermaidToSvg('<pre class="mermaid">graph</pre>')).rejects.toThrow();
+    for (const [, , scratch] of mocks.mermaidRender.mock.calls) {
+      expect(scratch.isConnected).toBe(false);
+    }
 
     unmount();
     vi.useRealTimers();

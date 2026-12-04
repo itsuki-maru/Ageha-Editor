@@ -76,17 +76,12 @@ describe("md2html", () => {
     const subject = useExport(
       content,
       preview.documentMode,
-      preview.parsedHtml,
-      preview.previewFrameHtml,
-      preview.slideRender,
       () => styles.markdownCss,
-      () => styles.slideCss,
       preview.renderMermaidToSvg,
       preview.renderMarkdownHtmlForExport,
-      preview.renderMarkdownHtmlForViewer,
+      preview.renderSlidesDocumentForExport,
       saveHtmlFile,
       vi.fn(),
-      preview.renderSlidesDocumentForExport,
     );
     await subject.exportHtml();
 

@@ -1,4 +1,6 @@
+import viewerInteractionsSource from "./viewerInteractions.js?raw";
 import rawKatex from "katex/dist/katex.min.css?raw";
+import viewerKatex from "katex/dist/katex.min.css?inline";
 import taskListCss from "@/taskList.css?raw";
 
 interface SlideHtmlOptions {
@@ -12,6 +14,8 @@ interface SlideHtmlOptions {
 interface HtmlDocumentOptions {
   title?: string;
   copiedLabel?: string;
+  /** 閲覧ページはアプリ同梱フォントを参照し、目次・コピー操作を親ページが担当する。 */
+  liveViewer?: boolean;
 }
 
 interface TocItem {
@@ -41,33 +45,6 @@ const SLIDE_EXTERNAL_LINK_SCRIPT = `(function () {
     }
   });
 })();`;
-
-function buildCopyButtonScript(copiedLabel: string) {
-  return `
-document.addEventListener("click", (e) => {
-  const target = e.target;
-  if (!(target instanceof HTMLElement) || !target.classList.contains("copy-btn")) return;
-
-  const codeId = target.dataset.target;
-  const codeElem = document.getElementById(codeId || "");
-  if (!codeElem) return;
-
-  navigator.clipboard.writeText(codeElem.textContent || "");
-  const existingTooltip = target.parentElement?.querySelector(".copy-tooltip");
-  if (existingTooltip) existingTooltip.remove();
-
-  const tooltip = document.createElement("div");
-  tooltip.textContent = ${JSON.stringify(copiedLabel)};
-  tooltip.className = "copy-tooltip";
-  target.parentElement?.appendChild(tooltip);
-
-  setTimeout(() => {
-    tooltip.style.opacity = "0";
-    setTimeout(() => tooltip.remove(), 300);
-  }, 1000);
-});
-`;
-}
 
 const COPY_BUTTON_STYLE = `
   .code-container {
@@ -367,151 +344,6 @@ const TOC_STYLE = `
   }
 `;
 
-const TOC_SCRIPT = `
-(function () {
-  var body = document.body;
-  var toc = document.getElementById("ageha-toc");
-  var toggle = document.getElementById("ageha-toc-toggle");
-  if (!toc || !toggle) return;
-
-  var storageKey = "ageha.viewer.tocCollapsed";
-  var mobileQuery = window.matchMedia("(max-width: 720px)");
-  try {
-    var storedCollapsed = localStorage.getItem(storageKey);
-    if (storedCollapsed === "true" || (storedCollapsed === null && mobileQuery.matches)) {
-      body.classList.add("toc-collapsed");
-    }
-  } catch (_) {}
-
-  function syncToggleLabel() {
-    var collapsed = body.classList.contains("toc-collapsed");
-    toggle.textContent = collapsed ? "目次を表示" : "目次を隠す";
-    toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
-  }
-
-  toggle.addEventListener("click", function () {
-    body.classList.toggle("toc-collapsed");
-    try {
-      localStorage.setItem(storageKey, body.classList.contains("toc-collapsed") ? "true" : "false");
-    } catch (_) {}
-    syncToggleLabel();
-  });
-
-  document.addEventListener("click", function (e) {
-    if (!mobileQuery.matches || body.classList.contains("toc-collapsed")) return;
-    var target = e.target;
-    if (!(target instanceof HTMLElement)) return;
-    if (toc.contains(target) || toggle.contains(target)) return;
-
-    body.classList.add("toc-collapsed");
-    try {
-      localStorage.setItem(storageKey, "true");
-    } catch (_) {}
-    syncToggleLabel();
-  });
-
-  var links = Array.from(toc.querySelectorAll("a[href^='#']"));
-  var headings = links
-    .map(function (link) {
-      var id = decodeURIComponent(link.getAttribute("href").slice(1));
-      return document.getElementById(id);
-    })
-    .filter(Boolean);
-
-  function setActive(id) {
-    links.forEach(function (link) {
-      link.classList.toggle("active", link.getAttribute("href") === "#" + encodeURIComponent(id));
-    });
-  }
-
-  function getHeadingTop(heading) {
-    return heading.getBoundingClientRect().top + window.scrollY - 16;
-  }
-
-  function scrollToHeading(id, behavior) {
-    var heading = document.getElementById(id);
-    if (!heading) return;
-    window.scrollTo({ top: getHeadingTop(heading), behavior: behavior || "auto" });
-    setActive(id);
-  }
-
-  function scheduleScrollCorrection(id) {
-    [100, 300, 700, 1200].forEach(function (delay) {
-      window.setTimeout(function () {
-        scrollToHeading(id, "auto");
-      }, delay);
-    });
-  }
-
-  function correctAfterPendingImages(id) {
-    var pendingImages = Array.from(document.images).filter(function (image) {
-      return !image.complete;
-    });
-
-    pendingImages.forEach(function (image) {
-      var correct = function () {
-        scrollToHeading(id, "auto");
-      };
-      image.addEventListener("load", correct, { once: true });
-      image.addEventListener("error", correct, { once: true });
-    });
-  }
-
-  links.forEach(function (link) {
-    link.addEventListener("click", function (e) {
-      var rawHref = link.getAttribute("href") || "";
-      if (!rawHref.startsWith("#")) return;
-
-      var id = decodeURIComponent(rawHref.slice(1));
-      if (!document.getElementById(id)) return;
-
-      e.preventDefault();
-      scrollToHeading(id, "smooth");
-      correctAfterPendingImages(id);
-      scheduleScrollCorrection(id);
-
-      try {
-        history.pushState(null, "", "#" + encodeURIComponent(id));
-      } catch (_) {}
-
-      if (mobileQuery.matches) {
-        body.classList.add("toc-collapsed");
-        try {
-          localStorage.setItem(storageKey, "true");
-        } catch (_) {}
-        syncToggleLabel();
-      }
-    });
-  });
-
-  if ("IntersectionObserver" in window && headings.length > 0) {
-    var visible = new Map();
-    var observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) visible.set(entry.target.id, entry.boundingClientRect.top);
-        else visible.delete(entry.target.id);
-      });
-
-      var active = Array.from(visible.entries()).sort(function (a, b) { return a[1] - b[1]; })[0];
-      if (active) setActive(active[0]);
-    }, { rootMargin: "0px 0px -70% 0px", threshold: 0 });
-
-    headings.forEach(function (heading) { observer.observe(heading); });
-  }
-
-  syncToggleLabel();
-
-  window.addEventListener("load", function () {
-    if (!location.hash) return;
-    var id = decodeURIComponent(location.hash.slice(1));
-    if (!document.getElementById(id)) return;
-    scrollToHeading(id, "auto");
-    correctAfterPendingImages(id);
-    scheduleScrollCorrection(id);
-  });
-})();
-`;
-
 /** Mermaid は呼び出し元で SVG 化し、ここでは KaTeX CSS とコピー用スクリプトを埋め込む。 */
 export function createHtml(html: string, style: string, options: HtmlDocumentOptions = {}): string {
   const title = options.title ?? "Ageha Editor";
@@ -524,7 +356,11 @@ export function createHtml(html: string, style: string, options: HtmlDocumentOpt
   const tocAside = hasToc ? `<aside id="ageha-toc" class="ageha-toc">${tocHtml}</aside>` : "";
   const bodyClass = hasToc ? "ageha-viewer has-toc" : "ageha-viewer";
   const tocStyle = hasToc ? `<style>${TOC_STYLE}</style>` : "";
-  const tocScript = hasToc ? `<script>${TOC_SCRIPT}</script>` : "";
+  // 保存した単独 HTML でも同じ目次・コピーの処理を使う。
+  const script =
+    options.liveViewer
+      ? ""
+      : `<script>(${viewerInteractionsSource.replace(/^export default /m, "")})(window, document, document.body.dataset.copiedLabel);</script>`;
   return `<!DOCTYPE html>
     <html>
     <head>
@@ -533,19 +369,18 @@ export function createHtml(html: string, style: string, options: HtmlDocumentOpt
     <title>${escapeHtml(title)}</title>
     <style>${taskListCss}</style>
     <style>${style}</style>
-    <style>${rawKatex}</style>
+    <style>${options.liveViewer ? viewerKatex : rawKatex}</style>
     <style>${MARKDOWN_VIEWER_RESPONSIVE_STYLE}</style>
     ${tocStyle}
     </head>
-    <body id="ageha-document" class="${bodyClass}">
+    <body id="ageha-document" class="${bodyClass}" data-copied-label="${escapeHtml(copiedLabel)}">
     ${tocButton}
     <div class="viewer-layout">
     <main class="container-fluid" id="main-content">${html}</main>
     ${tocAside}
     </div>
     </body>
-    <script>${buildCopyButtonScript(copiedLabel)}</script>
-    ${tocScript}
+    ${script}
     <style>${COPY_BUTTON_STYLE}</style>
     </html>`;
 }

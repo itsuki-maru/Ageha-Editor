@@ -1,35 +1,24 @@
 import { ref, type Ref } from "vue";
-import type { DocumentMode, SlideRenderResult } from "@/interface";
+import type { DocumentMode } from "@/interface";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { save } from "@tauri-apps/plugin-dialog";
 import taskListCss from "@/taskList.css?raw";
 import { prepareSlidePdf } from "@/utils/slidePdf";
 import { createSavedHtml } from "@/utils/htmlExport";
-import {
-  createHtml,
-  createSlideHtmlDocument,
-  createSlideshowHtmlDocument,
-  customizeSlideHtmlDocument,
-} from "../utils/htmlTemplate";
+import { createSlideshowHtmlDocument, customizeSlideHtmlDocument } from "../utils/htmlTemplate";
 import { translate } from "@/i18n";
 
 export function useExport(
   editorContent: Ref<string>,
   documentMode: Ref<DocumentMode>,
-  parsedHtml: Ref<string>,
-  previewFrameHtml: Ref<string>,
-  slideRender: Ref<SlideRenderResult | null>,
   cssData: () => string,
-  slideCssData: () => string,
   renderMermaidToSvg: (html: string) => Promise<string>,
   /** Markdown モード用: 出力向けにローカル画像を data URL 化した HTML を生成するコールバック */
   renderMarkdownHtmlForExport: () => Promise<string>,
-  /** Markdown モード用: 別ウィンドウ向けに軽量な HTML を生成するコールバック */
-  renderMarkdownHtmlForViewer: () => Promise<string>,
+  getSlidesDocumentHtml: () => Promise<string>,
   saveHtmlFile: (htmlContent: string) => Promise<void>,
   showMessage: (msg: string) => void,
-  renderSlidesDocumentForExport?: () => Promise<string>,
 ) {
   const isExportingPdf = ref(false);
 
@@ -169,25 +158,6 @@ export function useExport(
     });
   }
 
-  async function openViewer(): Promise<void> {
-    if (editorContent.value === "") {
-      showMessage(translate("editor.emptyInput"));
-      return;
-    }
-
-    try {
-      const html = await createViewerHtml();
-      await openNativeViewer(html, {
-        title: translate("export.viewerTitle"),
-        width: 1000,
-        height: 700,
-      });
-    } catch (error) {
-      console.error("Failed to open viewer:", error);
-      showMessage(translate("export.viewerOpenError"));
-    }
-  }
-
   async function createMarkdownPrintHtml(): Promise<string> {
     const rendered = await renderMermaidToSvg(await renderMarkdownHtmlForExport());
     const printReadyHtml = forceEagerImageLoading(rendered);
@@ -216,23 +186,6 @@ export function useExport(
       </html>`;
   }
 
-  async function createViewerHtml(): Promise<string> {
-    if (documentMode.value === "slides") {
-      return customizeSlideHtmlDocument(await getSlidesDocumentHtml(), {
-        title: translate("export.slidesTitle"),
-      });
-    }
-
-    // 別ウィンドウ表示は即時性を優先し、プレビュー表示中なら現在の HTML を再利用する。
-    // プレビュー非表示などで HTML が無い場合も、data URL 化を避けた軽量 HTML を生成する。
-    const markdownHtml = parsedHtml.value || (await renderMarkdownHtmlForViewer());
-    const rendered = await renderMermaidToSvg(markdownHtml);
-    return createHtml(rendered, cssData(), {
-      title: translate("export.viewerTitle"),
-      copiedLabel: translate("common.copied"),
-    });
-  }
-
   async function openSlideshow(): Promise<void> {
     if (documentMode.value !== "slides") return;
     if (editorContent.value === "") {
@@ -247,23 +200,6 @@ export function useExport(
       console.error("Failed to open slideshow:", error);
       showMessage(translate("export.viewerOpenError"));
     }
-  }
-
-  async function getSlidesDocumentHtml(): Promise<string> {
-    if (renderSlidesDocumentForExport) return renderSlidesDocumentForExport();
-    if (previewFrameHtml.value) {
-      return previewFrameHtml.value;
-    }
-
-    const renderedSlides = slideRender.value;
-    if (!renderedSlides) {
-      // 描画結果が取得できていない場合（デバウンス待ち等）は空のスライド文書を返す。
-      return createSlideHtmlDocument("", "", { userStyle: slideCssData() });
-    }
-
-    return createSlideHtmlDocument(renderedSlides.html, renderedSlides.css, {
-      userStyle: slideCssData(),
-    });
   }
 
   async function waitForWindowAssets(targetWindow: Window): Promise<void> {
@@ -319,5 +255,5 @@ export function useExport(
     return container.innerHTML;
   }
 
-  return { printOut, exportHtml, exportPdf, isExportingPdf, openViewer, openSlideshow };
+  return { printOut, exportHtml, exportPdf, isExportingPdf, openSlideshow };
 }

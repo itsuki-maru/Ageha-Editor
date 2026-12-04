@@ -47,21 +47,11 @@ describe("useExport", () => {
     const subject = useExport(
       ref(content),
       ref(mode),
-      ref("<h1>Title</h1>"),
-      ref(
-        '<html><head></head><body><div class="marpit"><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject><section id="1"></section></foreignObject></svg></div></body></html>',
-      ),
-      ref({
-        mode: "slides",
-        html: '<section id="1"></section>',
-        css: "section{}",
-        metadata: { slideCount: 1 },
-      }),
       () => css,
-      () => "section{}",
       async (html) => html.replace("mermaid", "svg"),
       async () => "<p>export</p>",
-      async () => "<p>viewer</p>",
+      async () =>
+        '<html><head></head><body><div class="marpit"><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject><section id="1"></section></foreignObject></svg></div></body></html>',
       saveHtmlFile,
       showMessage,
     );
@@ -72,7 +62,6 @@ describe("useExport", () => {
     const { subject, showMessage, saveHtmlFile } = createSubject("markdown", "");
 
     await subject.exportHtml();
-    await subject.openViewer();
 
     expect(showMessage).toHaveBeenCalledWith("editor.emptyInput");
     expect(saveHtmlFile).not.toHaveBeenCalled();
@@ -199,16 +188,10 @@ describe("useExport", () => {
     expect(savedHtml).not.toContain("transform: none !important;");
   });
   it.each(["dark", "paper", "simple"])(
-    "passes %s output CSS to the viewer and export",
+    "passes %s output CSS to the export",
     async (pack) => {
-      mocks.invoke.mockResolvedValue("C:/tmp/viewer.html");
       const css = resolveStylePack(pack, "", "").markdownCss;
       const { subject, saveHtmlFile } = createSubject("markdown", "# Title", css);
-      await subject.openViewer();
-      const viewerHtml = mocks.invoke.mock.calls.find((call) => call[0] === "save_temp_html")![1]
-        .html;
-      expect(viewerHtml).toContain(css);
-      expect(viewerHtml).toContain('id="ageha-document"');
       await subject.exportHtml();
       expect(saveHtmlFile.mock.calls[0][0]).toContain(css);
       expect(saveHtmlFile.mock.calls[0][0]).toContain('id="ageha-document"');
