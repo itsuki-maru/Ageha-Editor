@@ -37,6 +37,12 @@ marked.use({
   ],
 });
 
+// Marked がタスク項目に生成する、操作できないチェックボックスのタグだけを許可する。
+const taskCheckboxTags = new Set([
+  renderer.checkbox({ checked: false }),
+  renderer.checkbox({ checked: true }),
+]);
+
 const xssOptions: IFilterXSSOptions = {
   whiteList: {
     // 既定の許可リストを土台にしつつ、Ageha 独自プレビューで必要な属性だけを追加で許可する。
@@ -57,8 +63,9 @@ const xssOptions: IFilterXSSOptions = {
     span: ["class", "aria-hidden", "style"],
     "app-youtube": ["video-id", "data-src"],
   },
-  onTag(tag, _html) {
+  onTag(tag, html) {
     if (tag === "iframe") return "Not Allow iframe ";
+    if (tag === "input" && taskCheckboxTags.has(html)) return html;
   },
   css: {
     whiteList: {

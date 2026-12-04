@@ -3,6 +3,7 @@ import type { DocumentMode, SlideRenderResult } from "@/interface";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { save } from "@tauri-apps/plugin-dialog";
+import taskListCss from "@/taskList.css?raw";
 import { prepareSlidePdf } from "@/utils/slidePdf";
 import { createSavedHtml } from "@/utils/htmlExport";
 import {
@@ -195,6 +196,7 @@ export function useExport(
           <meta charset="UTF-8">
           <title>${translate("export.printTitle")}</title>
           <link rel="stylesheet" href="katex.css">
+          <style>${taskListCss}</style>
           <style>${cssData()}
             @media print {
               /* 本文の padding は改ページ後に繰り返されないため、用紙側で余白を確保する。

@@ -1,0 +1,55 @@
+/* 空行を含むリストでは、チェックボックスは先頭の段落に入る。 */
+:where(#result .markdown-body, #ageha-document, .marpit > svg > foreignObject > section)
+  li:where(
+    :has(
+      > input[type="checkbox"]:disabled:first-child,
+      > p:first-child > input[type="checkbox"]:disabled:first-child
+    )
+  ) {
+  position: relative;
+  list-style-type: none;
+  min-block-size: 1lh;
+}
+
+/* チェックボックスを行頭記号の位置に置き、折り返しと後続段落の左端を揃える。 */
+:where(#result .markdown-body, #ageha-document, .marpit > svg > foreignObject > section)
+  :where(li, li > p:first-child)
+  > input:where([type="checkbox"]:disabled:first-child) {
+  appearance: none;
+  position: absolute;
+  inset-inline-start: -1.45em;
+  inset-block-start: calc((1lh - 1em) / 2);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 1em;
+  block-size: 1em;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  border: 1.5px solid #748196;
+  border-radius: 0.2em;
+  background-color: transparent;
+  opacity: 1;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+:where(#result .markdown-body, #ageha-document, .marpit > svg > foreignObject > section)
+  :where(li, li > p:first-child)
+  > input:where([type="checkbox"]:disabled:first-child):checked {
+  background-color: #2563eb;
+  border-color: #2563eb;
+}
+
+:where(#result .markdown-body, #ageha-document, .marpit > svg > foreignObject > section)
+  :where(li, li > p:first-child)
+  > input:where([type="checkbox"]:disabled:first-child):checked::after {
+  content: "";
+  box-sizing: border-box;
+  width: 0.34em;
+  height: 0.62em;
+  border: solid white;
+  border-width: 0 0.14em 0.14em 0;
+  transform: translateY(-0.07em) rotate(45deg);
+}

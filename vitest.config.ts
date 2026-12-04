@@ -9,6 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    css: { include: [/\/taskList\.css\?raw$/] },
     include: ["src/test/**/*.test.ts"],
   },
 });
