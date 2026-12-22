@@ -62,6 +62,16 @@ In some cases, the following warning may be issued:
 
 Supported file types: `.md` `.txt`
 
+### Compare Changes
+
+Choose **Compare** in the upper-right corner to open a separate, read-only window showing the Markdown source side by side. This also works for slides. The right pane updates as you type in the editor.
+
+- **Compare with last save** shows the last saved version in the left pane. It starts with the text loaded when you opened the file. For a new document, save once to enable this option.
+- **Compare with file…** shows a snapshot of the selected `.md` or `.txt` file in the left pane. The snapshot stays the same as you edit and save.
+- **Compare with text…** opens a dialog. Paste or type text and click **Compare** to keep that text in the left pane. You can compare a new document without saving it.
+
+Comparison windows close when you open another document or close the editor.
+
 ### Output
 
 - **Print / PDF output**: use the browser print dialog to produce PDF output

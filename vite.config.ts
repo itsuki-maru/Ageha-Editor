@@ -25,6 +25,7 @@ export default defineConfig(async () => ({
       input: {
         editor: fileURLToPath(new URL("./index.html", import.meta.url)),
         viewer: fileURLToPath(new URL("./viewer.html", import.meta.url)),
+        diff: fileURLToPath(new URL("./diff.html", import.meta.url)),
         md2html: fileURLToPath(new URL("./md2html.html", import.meta.url)),
       },
     },

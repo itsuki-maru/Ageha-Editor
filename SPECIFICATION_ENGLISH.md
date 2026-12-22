@@ -102,7 +102,7 @@ Ageha-Editor/
 | `@tauri-apps/plugin-global-shortcut` | ^2.3.0 | Global shortcuts |
 | `@tauri-apps/plugin-opener` | ^2 | File / URL opener |
 | `@tauri-apps/plugin-store` | ^2.3.0 | Persistent storage |
-| `ace-builds` | ^1.24.0 | Code editor |
+| `ace-builds` | ^1.43.1 | Code editor and diff view |
 | `marked` | ^13.0.3 | Markdown parser |
 | `mermaid` | ^11.9.0 | Diagram rendering |
 | `katex` | ^0.16.22 | Math rendering |
@@ -270,6 +270,7 @@ Editor.vue is organized by responsibility using Vue 3 Composition API composable
 | ---------- | ---- | -------------- |
 | `useAceEditor` | `composables/useAceEditor.ts` | Ace editor init/dispose, Vim mode switching, cursor operations, change watching |
 | `useFileOperations` | `composables/useFileOperations.ts` | Open/save files, unsaved confirmation, file path management, change tracking |
+| `useDiffWindows` | `composables/useDiffWindows.ts` | Select comparison sources, manage comparison windows, and send text updates to each window |
 | `useMarkdownPreview` | `composables/useMarkdownPreview.ts` | Document mode detection, render branch for Markdown/Slides, Mermaid rendering |
 | `useExport` | `composables/useExport.ts` | Print/PDF, HTML export, viewer/slideshow windows |
 | `useKeyboardShortcuts` | `composables/useKeyboardShortcuts.ts` | Register / remove shortcuts and action mapping |
@@ -354,6 +355,15 @@ Editor.vue is organized by responsibility using Vue 3 Composition API composable
 **File associations:** `.md`, `.txt`  
 **Window title:** shows the file path, with `*` appended if unsaved  
 **Exit confirmation:** shows a confirmation dialog when unsaved changes exist
+
+#### Compare Changes
+
+Choosing a comparison from the **Compare** menu in the upper-right corner opens `diff.html` in a separate window. In `src/DiffView.vue`, Ace's `ext-diff` extension provides `SplitDiffView` to display two read-only panes of Markdown source, including slides.
+
+- **Compare with last save** starts with the loaded text on the left. Only a successful save updates this pane with the exact text written to disk. Edits made during the save remain unsaved. This option is disabled until the first save of a new document.
+- **Compare with file…** reads the selected `.md` or `.txt` file once and keeps that snapshot in the left pane. The active document and its save path stay unchanged.
+- **Compare with text…** opens a dialog for pasting or typing text. Clicking **Compare** keeps a snapshot of that text in the left pane. No file save is required, even for a new document.
+- The right pane follows edits, including deletion of all text. Each window receives updates through Tauri events defined in `src/utils/diffEvents.ts`. Comparison windows close when the user reloads or replaces the active document or closes the editor.
 
 ### 6.3 Real-Time Preview
 

@@ -2,7 +2,7 @@
 import { resolveStylePack, normalizeStylePack } from "@/utils/stylePacks";
 import { computed, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "katex/dist/katex.min.css";
 
@@ -10,6 +10,7 @@ import { useAceEditor } from "@/composables/useAceEditor";
 import { useFileOperations } from "@/composables/useFileOperations";
 import { useMarkdownPreview } from "@/composables/useMarkdownPreview";
 import { useLiveViewers } from "@/composables/useLiveViewers";
+import { useDiffWindows } from "@/composables/useDiffWindows";
 import { useExport } from "@/composables/useExport";
 import { useKeyboardShortcuts } from "@/composables/useKeyboardShortcuts";
 import { useScrollSync } from "@/composables/useScrollSync";
@@ -19,6 +20,7 @@ import ToolbarButtons from "@/components/ToolbarButtons.vue";
 import MarkdownTools from "@/components/MarkdownTools.vue";
 import HelpModal from "@/components/HelpModal.vue";
 import MessageModal from "@/components/MessageModal.vue";
+import TextDiffDialog from "@/components/TextDiffDialog.vue";
 
 import { openUrl as openExternalUrl } from "@tauri-apps/plugin-opener";
 import { handleCopyButtonClick } from "@/utils/clipboard";
@@ -28,6 +30,7 @@ import { EDITOR_FOCUS_DELAY_MS, IMAGE_FILE_EXTENSIONS, TEXT_FILE_EXTENSIONS } fr
 import { setLocale, useI18n } from "@/i18n";
 import { detectDocumentMode, setDocumentMode } from "@/utils/documentMode";
 import type { DocumentMode } from "@/interface";
+import type { DiffMode } from "@/utils/diffEvents";
 
 // ---- Stores ----
 const rustArgsStore = useRustArgsInitStore();
@@ -39,6 +42,7 @@ const isPreview = ref<boolean | null>(null);
 const isScrollSync = ref<boolean | null>(null);
 const isVimMode = ref<boolean | null>(null);
 const showHelp = ref(false);
+const showTextDiff = ref(false);
 const isMessageModal = ref(false);
 const messageText = ref("");
 const { t, toggleLocale } = useI18n();
@@ -85,6 +89,8 @@ watch(
 // ---- ファイル操作 ----
 const {
   activeFilePath,
+  savedContent,
+  documentVersion,
   fileOpen,
   fileSave,
   saveHtmlFile,
@@ -117,6 +123,30 @@ watch(editorContent, (newContent) => {
   trackChange(newContent);
   aceEditor.setValue(newContent);
   rustArgsStore.rustArgsData.text_data = newContent;
+});
+
+const { openDiff, closeDiffWindows } = useDiffWindows({
+  editorContent,
+  activeFilePath,
+  savedContent,
+  documentVersion,
+  selectFile,
+  readFile,
+  showMessage,
+});
+
+function chooseDiff(mode: DiffMode) {
+  if (mode === "text") showTextDiff.value = true;
+  else void openDiff(mode);
+}
+
+function closeTextDiff(text?: string) {
+  showTextDiff.value = false;
+  if (text !== undefined) void openDiff("text", text);
+}
+
+watch(documentVersion, () => {
+  showTextDiff.value = false;
 });
 
 // ---- マークダウンプレビュー ----
@@ -236,12 +266,16 @@ onMounted(async () => {
   await getCurrentWindow().onCloseRequested(async (event) => {
     if (!(await confirmUnsaved())) {
       event.preventDefault();
+      return;
     }
+    await closeDiffWindows();
   });
 });
 
 // ---- ドラッグ＆ドロップ ----
-listen("tauri://drag-drop", async (event) => {
+// 比較ウィンドウへのドロップで編集中の本文を変更しない。
+getCurrentWebviewWindow().listen("tauri://drag-drop", async (event) => {
+  if (showTextDiff.value) return;
   const paths = (event.payload as { paths: string[] }).paths;
   // いったん先頭の 1 ファイルだけを対象にする。
   const dropFilePath = paths[0];
@@ -348,6 +382,7 @@ useKeyboardShortcuts({
 
 <template>
   <ToolbarButtons
+    :can-compare-saved="savedContent !== null"
     :is-preview="isPreview"
     :is-scroll-sync="isScrollSync"
     :is-vim-mode="isVimMode"
@@ -356,6 +391,7 @@ useKeyboardShortcuts({
     @change-style-pack="localStorageItem.setStylePack"
     @file-open="fileOpen"
     @file-save="fileSave"
+    @open-diff="chooseDiff"
     @read-image="readImage"
     @print-out="printOut"
     @export-pdf="exportPdf"
@@ -420,6 +456,7 @@ useKeyboardShortcuts({
     @enable-slides="changeDocumentMode('slides')"
   />
 
+  <TextDiffDialog v-if="showTextDiff" @close="closeTextDiff" />
   <HelpModal :visible="showHelp" @close="showHelp = false" />
 
   <MessageModal :visible="isMessageModal" :message="messageText" @close="isMessageModal = false" />

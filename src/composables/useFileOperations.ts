@@ -1,4 +1,4 @@
-import { ref, watch } from "vue";
+import { readonly, ref, watch } from "vue";
 import { open, save, confirm } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -14,9 +14,10 @@ export function useFileOperations(
   const activeFilePath = ref("");
   const isEdit = ref(false);
 
-  // これらを ref にしない理由: テンプレートには公開せず、変更検知ロジック内だけで使うため。
-  let oldContent = "";
-  let newContent = "";
+  /** 読み込み時または保存成功時の本文。初回保存前だけ null とし、保存済みの空文書と区別する。 */
+  const savedContent = ref<string | null>(null);
+  /** 同じパスを開き直した場合も、読み込み前の非同期処理と区別する。 */
+  const documentVersion = ref(0);
 
   watch(activeFilePath, async (path) => {
     const window = getCurrentWindow();
@@ -24,18 +25,9 @@ export function useFileOperations(
   });
 
   function trackChange(content: string) {
-    newContent = content;
-    if (oldContent === newContent) {
-      if (activeFilePath.value.includes("*")) {
-        activeFilePath.value = activeFilePath.value.replace(/\*/g, "");
-        isEdit.value = false;
-      }
-    } else {
-      if (!activeFilePath.value.includes("*")) {
-        activeFilePath.value = `*${activeFilePath.value}`;
-        isEdit.value = true;
-      }
-    }
+    const path = activeFilePath.value.replace(/^\*/, "");
+    isEdit.value = content !== (savedContent.value ?? "");
+    activeFilePath.value = isEdit.value ? `*${path}` : path;
   }
 
   async function confirmUnsaved(): Promise<boolean> {
@@ -57,10 +49,9 @@ export function useFileOperations(
   }
 
   function loadContent(textData: string, filePath: string) {
+    documentVersion.value++;
     setEditorContent(textData);
-    // 読み込んだ内容を基準値にセットし、以後の差分だけを未保存差分とする。
-    oldContent = textData;
-    newContent = textData;
+    savedContent.value = filePath ? textData : null;
     activeFilePath.value = filePath;
     isEdit.value = false;
   }
@@ -104,28 +95,24 @@ export function useFileOperations(
   }
 
   async function fileSave(): Promise<void> {
+    const version = documentVersion.value;
     const markdownText = getEditorContent();
-
-    if (activeFilePath.value === "*" || activeFilePath.value === "") {
+    let savePath = activeFilePath.value.replace(/^\*/, "");
+    if (!savePath) {
       const path = await save({
         filters: [{ name: translate("file.markdownSaveFilter"), extensions: ["md"] }],
       });
-      if (!path) return;
-
-      const status = await callSave(path, markdownText);
-      if (status.status_code !== 200) return;
-      activeFilePath.value = path;
-    } else {
-      const trimSavePath = activeFilePath.value.replace(/\*/g, "");
-      const status = await callSave(trimSavePath, getEditorContent());
-      if (status.status_code !== 200) return;
-      activeFilePath.value = trimSavePath;
+      if (!path || documentVersion.value !== version) return;
+      savePath = path;
     }
 
-    // 保存成功後は現在内容を新しい基準値として保持し直す。
-    oldContent = getEditorContent();
-    newContent = oldContent;
-    isEdit.value = false;
+    const status = await callSave(savePath, markdownText);
+    if (status.status_code !== 200 || documentVersion.value !== version) return;
+
+    // 保存中の追加入力は、実際に書き込んだ本文からの未保存差分として残す。
+    savedContent.value = markdownText;
+    activeFilePath.value = savePath;
+    trackChange(getEditorContent());
   }
 
   async function saveHtmlFile(htmlContent: string): Promise<void> {
@@ -141,6 +128,8 @@ export function useFileOperations(
   return {
     activeFilePath,
     isEdit,
+    savedContent: readonly(savedContent),
+    documentVersion: readonly(documentVersion),
     fileOpen,
     fileSave,
     saveHtmlFile,
