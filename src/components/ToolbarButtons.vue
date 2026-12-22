@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { STYLE_PACK_IDS, type StylePackId } from "@/utils/stylePacks";
 import type { DocumentMode } from "@/interface";
+import type { DiffMode } from "@/utils/diffEvents";
 import { useI18n } from "@/i18n";
 
 defineProps<{
+  canCompareSaved: boolean;
   isPreview: boolean | null;
   isScrollSync: boolean | null;
   isVimMode: boolean | null;
@@ -12,10 +14,11 @@ defineProps<{
   isExportingPdf?: boolean;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   "change-style-pack": [id: string];
   "file-open": [];
   "file-save": [];
+  "open-diff": [mode: DiffMode];
   "read-image": [];
   "print-out": [];
   "export-html": [];
@@ -33,24 +36,31 @@ defineEmits<{
 }>();
 
 const { t, languageLabel } = useI18n();
+
+function compare(event: Event) {
+  const picker = event.currentTarget as HTMLSelectElement;
+  const mode = picker.value;
+  picker.value = "";
+  if (mode === "saved" || mode === "file" || mode === "text") emit("open-diff", mode);
+}
+
 // Direct PDF rendering currently uses the Windows WebView2 API.
 const supportsPdfExport = navigator.userAgent.includes("Windows");
 </script>
 
 <template>
   <div class="top-right-zone">
-    <label class="style-picker">
-      <select
-        :value="stylePack"
-        :aria-label="t('styles.label')"
-        :title="t('styles.hint')"
-        @change="$emit('change-style-pack', ($event.target as HTMLSelectElement).value)"
-      >
-        <option v-for="id in STYLE_PACK_IDS" :key="id" :value="id">
-          {{ t("styles." + id) }}
-        </option>
-      </select>
-    </label>
+    <select
+      class="style-picker"
+      :value="stylePack"
+      :aria-label="t('styles.label')"
+      :title="t('styles.hint')"
+      @change="$emit('change-style-pack', ($event.target as HTMLSelectElement).value)"
+    >
+      <option v-for="id in STYLE_PACK_IDS" :key="id" :value="id">
+        {{ t("styles." + id) }}
+      </option>
+    </select>
     <button
       type="button"
       class="mode-badge"
@@ -63,6 +73,17 @@ const supportsPdfExport = navigator.userAgent.includes("Windows");
     >
       {{ documentMode === "slides" ? t("toolbar.slidesMode") : t("toolbar.markdownMode") }}
     </button>
+    <select
+      class="compare-picker"
+      :aria-label="t('diff.title')"
+      :title="t('diff.title')"
+      @change="compare"
+    >
+      <option value="" disabled hidden selected>{{ t("diff.title") }}</option>
+      <option value="saved" :disabled="!canCompareSaved">{{ t("diff.withSaved") }}</option>
+      <option value="file">{{ t("diff.withFile") }}</option>
+      <option value="text">{{ t("diff.withText") }}</option>
+    </select>
   </div>
   <div id="btn-head-zone">
     <div id="btn-head-left">
@@ -172,31 +193,6 @@ const supportsPdfExport = navigator.userAgent.includes("Windows");
 </template>
 
 <style scoped>
-.style-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  white-space: nowrap;
-  font-size: 12px;
-  color: #f0f0f0;
-}
-.style-picker select {
-  font: inherit;
-  box-sizing: border-box;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid #b8c4bf;
-  border-radius: 5px;
-  background: white;
-  color: #253044;
-  text-align: center;
-}
-.style-picker select:focus-visible {
-  outline: 2px solid #116956;
-  outline-offset: 2px;
-  text-align: left;
-}
 #btn-head-zone,
 #btn-head-left,
 #btn-head-right {
@@ -229,30 +225,66 @@ const supportsPdfExport = navigator.userAgent.includes("Windows");
   margin-right: 10px;
 }
 
-.mode-badge {
-  cursor: pointer;
-  font-family: inherit;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 94px;
+@media (max-width: 520px) {
+  .top-right-zone {
+    position: static;
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    margin: 0 0 8px;
+  }
+}
+
+.top-right-zone :is(select, button) {
+  box-sizing: border-box;
+  width: 96px;
   height: 26px;
   padding: 0 4px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 5px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.top-right-zone select {
+  /* 矢印の領域を左右に確保し、ラベルをボタン全体の中央に揃える。 */
+  appearance: none;
+  padding-inline: 16px;
+  text-align-last: center;
+  border: 1px solid #b8c4bf;
+  color: #253044;
+  background: white
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23253044' stroke-width='1.5'/%3E%3C/svg%3E")
+    no-repeat right 7px center;
+}
+
+.top-right-zone option {
+  text-align: left;
+  text-align-last: auto;
+}
+
+@media (forced-colors: active) {
+  .top-right-zone select {
+    appearance: auto;
+    padding-inline: 4px;
+    background-image: none;
+  }
+}
+
+.top-right-zone :is(select, button):focus-visible {
+  outline: 2px solid #116956;
+  outline-offset: 2px;
+}
+
+.mode-badge {
+  border: 1px solid rgba(255, 255, 255, 0.25);
 }
 
 .mode-badge:hover {
   filter: brightness(1.08);
-}
-
-.mode-badge:focus-visible {
-  outline: 2px solid #116956;
-  outline-offset: 3px;
 }
 
 .btn-head-text {

@@ -102,7 +102,7 @@ Ageha-Editor/
 | `@tauri-apps/plugin-global-shortcut` | ^2.3.0     | グローバルショートカット     |
 | `@tauri-apps/plugin-opener`          | ^2         | ファイル/URLオープナー       |
 | `@tauri-apps/plugin-store`           | ^2.3.0     | 永続ストレージ               |
-| `ace-builds`                         | ^1.24.0    | コードエディタ               |
+| `ace-builds`                         | ^1.43.1    | コードエディタ・差分比較     |
 | `marked`                             | ^13.0.3    | Markdown パーサ              |
 | `mermaid`                            | ^11.9.0    | ダイアグラムレンダリング     |
 | `katex`                              | ^0.16.22   | 数式レンダリング             |
@@ -295,6 +295,7 @@ Editor.vue は Vue 3 Composition API の Composable パターンにより責務�
 | ---------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `useAceEditor`         | `composables/useAceEditor.ts`         | Ace エディタの初期化・破棄、Vim モード切替、カーソル操作、変更監視                            |
 | `useFileOperations`    | `composables/useFileOperations.ts`    | ファイル開く/保存、未保存確認、ファイルパス管理、変更追跡                                     |
+| `useDiffWindows`       | `composables/useDiffWindows.ts`       | 比較元の選択、差分ウィンドウの管理、各ウィンドウへの本文の配信                               |
 | `useMarkdownPreview`   | `composables/useMarkdownPreview.ts`   | 文書モード判定、Markdown/Slides の描画分岐、Mermaid 描画                                      |
 | `useExport`            | `composables/useExport.ts`            | 印刷/PDF出力、HTMLエクスポート、ビューア/スライドショーウィンドウ起動（WebviewWindow ベース） |
 | `useKeyboardShortcuts` | `composables/useKeyboardShortcuts.ts` | キーボードショートカットの登録・解除・アクションマッピング                                    |
@@ -380,6 +381,15 @@ Editor.vue は Vue 3 Composition API の Composable パターンにより責務�
 **ウィンドウタイトル:** ファイルパスを表示、未保存時は `*` を付加
 
 **終了確認:** 未保存変更がある場合、確認ダイアログを表示
+
+#### 差分比較
+
+画面右上の「差分比較」から `diff.html` を別ウィンドウで開く。`src/DiffView.vue` は Ace の `ext-diff` に含まれる `SplitDiffView` で、Markdown ソース（スライドを含む）を左右とも読み取り専用で表示する。
+
+- 「最終保存との差分」の左側は読み込み時の本文を基準とし、保存に成功したときだけ実際に書き込んだ本文に更新する。保存中の追加入力は未保存のまま残る。新規文書では初回保存までこの項目を無効にする。
+- 「別のファイルとの差分…」の左側は選択時に読み込んだ `.md` または `.txt` の本文に固定する。編集中の文書や保存先は変更しない。
+- 「テキストとの差分…」では、ダイアログにテキストを貼り付けるか直接入力できる。「比較する」を押した時点の本文を左側に固定する。保存は不要で、新規文書でも利用できる。
+- 右側は全文削除も含めて編集中の本文に追従する。`src/utils/diffEvents.ts` で定義した Tauri イベントで各ウィンドウに更新を送る。元の文書を開き直すか別の文書に切り替えた場合や、エディタを閉じた場合は比較ウィンドウも閉じる。
 
 ### 6.3 リアルタイムプレビュー
 
